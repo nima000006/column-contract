@@ -1,0 +1,31 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox']});
+try {
+ const page=await browser.newPage({offline:true,viewport:{width:390,height:900},acceptDownloads:true});
+ const errors=[], req=[];page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(/^https?:/.test(r.url()))req.push(r.url())});
+ await page.goto(new URL('./dist/Column-Contract.html',import.meta.url).href);
+ const val=()=>page.getByLabel('TypeScript output').inputValue();
+ const order=()=>page.getByRole('table',{name:'Preview A'}).getByRole('columnheader').evaluateAll(a=>a.map(x=>x.getBoundingClientRect().x));
+ const rtl=await order();assert(rtl[0]>rtl[2]);
+ const initial=await val();
+ await page.getByRole('button',{name:'LTR',exact:true}).click();
+ const ltr=await order();assert(ltr[0]<ltr[2]);assert.equal(await val(),initial);
+ await page.getByLabel('B API field 1',{exact:true}).fill('changed');
+ assert(await page.getByText('API mapping differs',{exact:true}).isVisible());
+ await page.getByLabel('B API field 1',{exact:true}).fill('status');
+ assert(await page.getByText('Same API mapping',{exact:true}).isVisible());
+ await page.getByRole('button',{name:'B Move column 1 later',exact:true}).click();
+ assert.notEqual(await val(),initial);assert(await page.getByText('Same API mapping',{exact:true}).isVisible());
+ await page.getByLabel('B Stable ID 1',{exact:true}).fill('student');
+ assert(!(await page.getByRole('button',{name:'Download TypeScript'}).isEnabled()));
+ await page.getByLabel('B Stable ID 1',{exact:true}).fill('room');
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download TypeScript'}).click();assert.equal((await download).suggestedFilename(),'column-contract.ts');
+ await page.getByLabel('Choose a local screenshot').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')});
+ await page.getByAltText('Local design reference').waitFor();
+ await page.waitForFunction(()=>document.querySelector('img')?.naturalWidth===1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+ assert.deepEqual(errors,[]);assert.deepEqual(req,[]);
+ console.log('Offline Chromium: RTL/LTR positions, unchanged export, remap alert, reorder, duplicate ID guard, download, local image, 390px, no HTTP/page errors.');
+} finally { await browser.close(); }
